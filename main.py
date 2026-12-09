@@ -11,6 +11,10 @@ SIGMA_ACC = 1000.0
 SIGMA_MEAS = 5.0
 MAX_GAP = 0.5
 
+PEN_DOWN_THRESHOLD = 0.3
+PEN_UP_THRESHOLD = 0.5
+PEN_MAX_GAP = 0.5
+
 RAW = (0, 255, 0)
 FILTERED = (255, 120, 0)
 PREDICTED = (0, 165, 255)
@@ -57,12 +61,13 @@ def draw_hand(frame, points, connections, color, radius, thickness):
     for a, b in connections: cv2.line(frame, pts[a], pts[b], color, 1, cv2.LINE_AA)
     for p in pts: cv2.circle(frame, p, radius, color, thickness, cv2.LINE_AA)
 
-def draw_hud(frame, status):
+def draw_hud(frame, status, pen_down):
     labels = [
         ("RAW", RAW),
         ("FILTERED", FILTERED),
         ("PREDICTED", PREDICTED),
         (f"Status: {status}", INK),
+        (f"Pen: {'DOWN' if pen_down else 'UP'}", INK)
     ]
 
     for i, (label, color) in enumerate(labels):
@@ -83,10 +88,14 @@ def main():
     last_detection_time = None
 
     canvas = None
+    pen_down = False
+    pen_up_time = None
+    last_point = None
 
     while True:
         ok, frame = cap.read()
         if not ok: break
+        frame = cv2.flip(frame, 1)
 
         h, w = frame.shape[:2]
         t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
@@ -104,6 +113,9 @@ def main():
 
         if filters and t - last_detection_time > MAX_GAP:
             filters = []
+            pen_down = False
+            pen_up_time = None
+            last_point = None
 
         status = "LOST"
         if filters:
@@ -121,14 +133,36 @@ def main():
             status = "INITIALIZED"
 
         previous_time = t
-
         if points is not None: last_detection_time = t
 
+        if points is not None:
+            thumb = filtered_points[4]
+            index = filtered_points[8]
+
+            distance = np.linalg.norm(thumb - index)
+            hand_size = np.linalg.norm(filtered_points[0] - filtered_points[9])
+
+            if pen_down and distance >= PEN_UP_THRESHOLD * hand_size:
+                pen_down = False
+                pen_up_time = t
+
+            elif not pen_down and hand_size > 0 and distance <= PEN_DOWN_THRESHOLD * hand_size:
+                pen_down = True
+                if pen_up_time is not None and t - pen_up_time >= PEN_MAX_GAP: last_point = None
+                pen_up_time = None
+
+            if pen_down:
+                current_point = tuple(int(round(v)) for v in thumb)
+                if last_point is not None: cv2.line(canvas, last_point, current_point, INK, 3, cv2.LINE_AA)
+                else: cv2.circle(canvas, current_point, 2, INK, -1)
+                last_point = current_point
+
+        frame = cv2.add(frame, canvas)
         draw_hand(frame, points, connections, RAW, 5, 1)
         color = FILTERED if points is not None else PREDICTED
         draw_hand(frame, filtered_points, connections, color, 3, -1)
 
-        draw_hud(frame, status)
+        draw_hud(frame, status, pen_down)
 
         cv2.imshow("Lab 09", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"): break
