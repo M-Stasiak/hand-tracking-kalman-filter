@@ -1,3 +1,4 @@
+import time
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -5,10 +6,10 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
 
-SOURCE = 0 #"ARM_lab09_draw.webm" # 0
+SOURCE = 0
 
-SIGMA_ACC = 1000.0
-SIGMA_MEAS = 5.0
+SIGMA_ACC = 1200.0
+SIGMA_MEAS = 10.0
 MAX_GAP = 0.5
 
 PEN_DOWN_THRESHOLD = 0.3
@@ -98,7 +99,7 @@ def main():
         frame = cv2.flip(frame, 1)
 
         h, w = frame.shape[:2]
-        t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+        t = time.monotonic() if isinstance(SOURCE, int) else cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
         if canvas is None: canvas = np.zeros_like(frame)
 
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)  # OpenCV daje BGR, MediaPipe oczekuje RGB
